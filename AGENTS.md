@@ -6,6 +6,8 @@ This repository contains example scripts and an agentic research framework for t
 
 | Task | Resource |
 |------|----------|
+| Build or resume a first Classic model | [numerai-onboarding](.agents/skills/numerai-onboarding/SKILL.md) |
+| Train a walk-forward model | [numerai-walk-forward](.agents/skills/numerai-walk-forward/SKILL.md) |
 | Run experiments | `numerai-experiment-design` skill |
 | Add new model types | `numerai-model-implementation` skill |
 | Create & deploy pkl files | `numerai-model-upload` skill |
@@ -13,6 +15,19 @@ This repository contains example scripts and an agentic research framework for t
 | Upload models programmatically | Numerai MCP server |
 
 ---
+
+## Onboarding
+
+For onboarding, read the [complete skill](.agents/skills/numerai-onboarding/SKILL.md) first.
+Work from the clone root. Keep artifacts in `.onboarding/`. Use the linked
+training and upload skills in `.agents/skills/` for this flow. The separate
+research instructions below apply to experiments in `numerai/agents/`.
+
+Read `get_onboarding_status` first. Follow the skill's start and resume checks.
+Pass the linked `attemptRef` to setup. When setup returns `reporting: "helpers"`,
+let the helpers report verified steps and confirm automatic submissions.
+Otherwise follow the manual MCP path. Never duplicate a report.
+Give new scores in the CLI's final reply without reporting delivery on that turn.
 
 ## Tournament Guide
 
@@ -160,16 +175,9 @@ This install script sets Codex CLI up with the MCP configuration as well as conf
 
 ### Authentication
 
-MCP tools require a Numerai API token with appropriate scopes:
-- Format: `Authorization: Token PUBLIC_ID$SECRET_KEY`
-- If MCP was installed via the above curl command, this would have already likely been configured through the `NUMERAI_MCP_AUTH` environment variable.
-- If MCP was not installed via the above curl command, you will need to create an MCP API key by navigating to https://numer.ai/account and clicking "Create MCP Key" and following the instructions in the modal, which are taking the PUBLIC_ID and SECRET_KEY and setting them in an environment variable through:
-
-```bash
-export NUMERAI_MCP_AUTH="Token PUBLIC_ID\$SECRET_KEY"
-```
-
-Since the PUBLIC_ID and SECRET_KEY are separated by a $ character, it likely needs to be escaped when set through the export command.
+Use the connection that the user authorized. If it is missing, ask the user
+to follow [Agent setup](README.md#using-agents). Keep the usual permission
+checks. Never print or copy keys into chat, commands, files or logs.
 
 ### Common Queries
 
@@ -295,10 +303,10 @@ Build datasets with `python -m agents.code.data.build_full_datasets`:
 
 ## Important Notes
 
-- **Run commands from `numerai/`** (so `agents` is importable), or from repo root with `PYTHONPATH=numerai`
+- **Run research commands from `numerai/`** (so `agents` is importable), or from repo root with `PYTHONPATH=numerai`
 - **Data lives under `numerai/<data_version>/`** (e.g. `numerai/v5.3/`), which is often gitignored locally
-- **Register repo skills**: `ln -s $PWD/numerai/agents/skills/* ~/.codex/skills/`
-- **Network access required** for MCP operations (Codex CLI may need `--yolo` flag)
+- Open the clone root for the bundled skills. Claude Code needs the `.claude/skills` symlink.
+- **Network access required** for MCP operations
 - **Always query Python version** before creating pkl files
 - **BMC (Benchmark Model Contribution)** is the key experiment metric (proxy for MMC), computed vs official `v53_lgbm_ender20` benchmark predictions in `*_benchmark_models.parquet`
 - **Only Classic tournament (8)** supports pickle uploads

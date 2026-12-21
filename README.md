@@ -4,13 +4,21 @@ The official place to start playing the Numerai tournaments.
 Need help? [Find us on Discord.](https://discord.gg/numerai)
 
 ## Using Agents
-Numerai is quickly developing open-source agent skills for you to use in the tournament. You can start architecting your very own AI scientist. For example:
 
+This branch includes skills for building, testing and uploading a first Numerai Classic model. You need a Numerai account with access to onboarding. Follow the **Agent setup** lesson for your account to clone the repository and connect your agent to Numerai MCP.
+
+If you already have MCP access, you can clone this branch directly.
+
+```bash
+git clone --branch erik/onboarding-helpers --single-branch https://github.com/numerai/example-scripts.git
+cd example-scripts
 ```
-git clone git@github.com:numerai/example-scripts
-cd example-scripts && curl -sL https://numer.ai/install-mcp.sh | bash
-codex exec --yolo "find the best neural network architecture to predict target ender"
-```
+
+Start a new session in the repository root. In Codex, type `$numerai-onboarding`. In Claude Code, Cursor or Antigravity, type `/numerai-onboarding`. Claude Code needs the `.claude/skills` symlink. Keep the usual permission prompts enabled.
+
+The [onboarding skill](.agents/skills/numerai-onboarding/SKILL.md) prepares a Python environment, [trains a model](.agents/skills/numerai-walk-forward/SKILL.md) and [tests the export](.agents/skills/numerai-model-upload/SKILL.md) before upload. It uses a Classic model slot and sets up automatic submissions. To resume, send the same prompt from the same clone. Keep `.onboarding/` private.
+
+By default, your agent reports progress through MCP. To let the helpers report verified steps, set `NUMERAI_AUTO_MILESTONES=1` before starting your agent. The helpers use the existing `NUMERAI_MCP_AUTH` header in memory. If several environments are present, they defer to the agent. The separate `staging` mode requires the staging installer's own key and exact origin. To return to manual reporting, unset `NUMERAI_AUTO_MILESTONES` and restart your agent.
 
 ## Data building examples
 
