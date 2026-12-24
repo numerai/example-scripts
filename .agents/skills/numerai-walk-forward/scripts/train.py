@@ -365,9 +365,13 @@ def main():
     try:
         result = run(args.workspace.resolve(), source, urls, emit=emit)
     except RefreshURL as exc:
+        fields = ", ".join(f"files.{name}" for name in str(exc).split(","))
         print(
             "Restart with --urls-stdin using a quoted heredoc or non-echoing stdin. "
-            f"Request dataset URL for {exc} only through MCP graphql_query.",
+            f"Request dataset URL for {exc} only through MCP graphql_query now. "
+            "Call query($f: String!) { dataset(filename: $f) } once per missing "
+            f"file using the exact filename from get_model_environment ({fields}) "
+            "as f. Pass links directly to the trainer without displaying or saving them.",
             file=sys.stderr,
         )
         return 3

@@ -42,21 +42,33 @@ def environment(root, version):
 
 
 def download(url, dest):
-    subprocess.run(
-        [
-            "curl",
-            "-q",
-            "-fsSL",
-            "--proto",
-            "=https",
-            "--max-time",
-            "120",
-            "--output",
-            dest,
-            url,
-        ],
-        check=True,
-    )
+    command = [
+        "curl",
+        "-q",
+        "-fsSL",
+        "--proto",
+        "=https",
+        "--max-time",
+        "120",
+        "--output",
+        dest,
+        url,
+    ]
+    try:
+        subprocess.run(command, check=True)
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode != 6:  # curl could not resolve the host
+            raise
+        raise OSError(
+            "DNS lookup failed while downloading the GitHub lockfile. "
+            "If networking is restricted and you have not asked for access, "
+            "request network permission now for the same setup command. "
+            "In Codex the shell call itself requests permission. Submit it with "
+            'sandbox_permissions="require_escalated" and a justification such as '
+            '"May I download the pinned lockfile and install the required packages?" '
+            "Retry once only if approved. Stop if denied. If access was already "
+            "granted, check DNS and connectivity."
+        ) from exc
 
 
 def prepare_lock(python, version, url, lock, constraints):
@@ -83,6 +95,24 @@ def prepare_lock(python, version, url, lock, constraints):
         )
         if source != lock:
             source.replace(lock)
+
+
+def training_action(root):
+    instructions = (
+        "Continue in this turn with .agents/skills/numerai-walk-forward/SKILL.md. "
+        "Use the returned executable for train.py. "
+    )
+    if (root / "walk-forward").exists():
+        return instructions + (
+            "Run the trainer without URLs first. On exit 3 request only the missing "
+            "inputs with MCP graphql_query, then resume with those links on stdin."
+        )
+    return instructions + (
+        "No local training workspace exists. Call MCP graphql_query now with "
+        "query($f: String!) { dataset(filename: $f) } and variable f set to the "
+        "exact files.features from get_model_environment. Repeat for files.train. "
+        "Pass both links directly to the trainer on stdin. Never display or save them."
+    )
 
 
 def prepare(root, version, url, *, emit=None):
@@ -124,8 +154,10 @@ def prepare(root, version, url, *, emit=None):
         check=True,
     )
     verified = dict(json.loads(result.stdout), executable=str(python), lock=str(lock))
-    if emit and verified.get("ok") is True and verified.get("model_reloaded") is True:
-        emit("environment_verified")
+    if verified.get("ok") is True and verified.get("model_reloaded") is True:
+        if emit:
+            emit("environment_verified")
+        verified["next_action"] = training_action(root)
     return verified
 
 

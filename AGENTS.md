@@ -18,15 +18,35 @@ This repository contains example scripts and an agentic research framework for t
 
 ## Onboarding
 
-For onboarding, read the [complete skill](.agents/skills/numerai-onboarding/SKILL.md) first.
-Work from the clone root. Keep artifacts in `.onboarding/`. Use the linked
-training and upload skills in `.agents/skills/` for this flow. The separate
-research instructions below apply to experiments in `numerai/agents/`.
+For onboarding, run this command in the local shell from the clone root
+to read the [complete skill](.agents/skills/numerai-onboarding/SKILL.md) first.
 
-Read `get_onboarding_status` first. Follow the skill's start and resume checks.
-Pass the linked `attemptRef` to setup. When setup returns `reporting: "helpers"`,
-let the helpers report verified steps and confirm automatic submissions.
-Otherwise follow the manual MCP path. Never duplicate a report.
+```sh
+cat .agents/skills/numerai-onboarding/SKILL.md
+```
+
+Use the shell for the bundled Python helpers and Numerai MCP for server calls.
+Keep artifacts in `.onboarding/`. The research instructions below apply to
+experiments in `numerai/agents/`.
+
+Make `get_onboarding_status` your first MCP call. Follow the start and resume checks.
+For `prepare_upload` with a linked model, call `get_model_environment` now.
+Run `cat .agents/skills/numerai-walk-forward/SKILL.md` in the shell and
+execute its `prepare_environment.py` command with the linked `attemptRef`.
+Setup creates `.onboarding/` on first use. Run it even if `env.ready` is recorded.
+In a restricted sandbox request network permission on the first setup call.
+In Codex set `sandbox_permissions="require_escalated"` on that shell call
+and give a short justification for the downloads. Respect any denial.
+Wait for that same shell command to exit, even if the shell returns a session
+ID first. Keep the turn open through the training handoff.
+After verification, follow setup's `next_action` immediately. Use its
+`executable` for training. With no local training workspace, request
+`files.features` through MCP `graphql_query` first, then `files.train`.
+With an existing workspace, check the cache before requesting any links.
+
+When setup returns `reporting: "helpers"`, let the helpers report verified
+steps and confirm automatic submissions. Otherwise follow the manual MCP path.
+Never duplicate a report.
 Give new scores in the CLI's final reply without reporting delivery on that turn.
 
 ## Tournament Guide

@@ -267,6 +267,46 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(list(dest.iterdir()), [dest / "keep"])
             self.assertEqual((dest / "keep").read_text(), "existing work")
 
+    def test_lock_dns_failure_requests_one_permitted_retry_without_installing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            events = []
+            with (
+                patch.object(setup, "environment", return_value=Path(sys.executable)),
+                patch.object(
+                    setup.subprocess,
+                    "run",
+                    side_effect=subprocess.CalledProcessError(6, "curl"),
+                ) as run,
+                self.assertRaises(OSError) as error,
+            ):
+                setup.prepare(root, self.version, self.url, emit=events.append)
+            message = str(error.exception)
+            self.assertIn("DNS", message)
+            self.assertIn("network permission", message)
+            self.assertIn('sandbox_permissions="require_escalated"', message)
+            self.assertIn("shell call itself requests permission", message)
+            self.assertIn("justification", message)
+            self.assertIn("already granted", message)
+            self.assertIn("once", message)
+            self.assertIn("denied", message)
+            self.assertNotIn(self.url, message)
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][0], "curl")
+            self.assertEqual(list(root.iterdir()), [])
+            self.assertEqual(events, [])
+
+    def test_other_download_failures_keep_their_curl_error(self):
+        for code in (22, 28, 60):
+            failure = subprocess.CalledProcessError(code, "curl")
+            with (
+                self.subTest(code=code),
+                patch.object(setup.subprocess, "run", side_effect=failure),
+                self.assertRaises(subprocess.CalledProcessError) as error,
+            ):
+                setup.download(self.url, Path("unused"))
+            self.assertIs(error.exception, failure)
+
     def test_setup_uses_only_verified_lock_and_reuses_it(self):
         version = self.version
         payload = "".join(
@@ -293,6 +333,24 @@ class SetupTests(unittest.TestCase):
                     self.assertEqual(len(constraints.read_text().splitlines()), 6)
                 self.assertEqual(download.call_count, 2)
                 self.assertEqual(download.call_args.args[0], self.url + "?raw=1")
+
+    def test_training_action_uses_local_workspace_for_link_requests(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "local-verification.json").write_text("{}")
+            fresh = setup.training_action(root)
+            self.assertIn("graphql_query", fresh)
+            self.assertIn("dataset(filename: $f)", fresh)
+            self.assertLess(fresh.index("files.features"), fresh.index("files.train"))
+            self.assertFalse((root / "walk-forward").exists())
+
+            (root / "walk-forward").mkdir()
+            resume = setup.training_action(root)
+            self.assertIn("without URLs first", resume)
+            self.assertIn("exit 3", resume)
+            self.assertIn("only the missing", resume)
+            self.assertNotIn("files.features", resume)
+            self.assertEqual(list((root / "walk-forward").iterdir()), [])
 
     def test_setup_stops_on_failed_install_and_verifies_after_success(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -323,14 +381,23 @@ class SetupTests(unittest.TestCase):
                 self.assertEqual(events, ["environment_verified"])
                 self.assertTrue(result["ok"])
                 self.assertEqual(result["executable"], str(python))
+                self.assertIn(
+                    ".agents/skills/numerai-walk-forward/SKILL.md", result["next_action"]
+                )
+                self.assertIn("executable", result["next_action"])
+                self.assertIn("graphql_query", result["next_action"])
                 self.assertEqual(run.call_count, 2)
                 verify = run.call_args.args[0]
                 self.assertEqual(verify[0], python)
                 self.assertIn("--json", verify)
                 self.assertNotIn("--write-constraints", verify)
                 run.return_value.stdout = '{"ok":true,"model_reloaded":false}'
-                setup.prepare(root, self.version, self.url, emit=events.append)
+                failed = setup.prepare(root, self.version, self.url, emit=events.append)
+                self.assertNotIn("next_action", failed)
                 self.assertEqual(events, ["environment_verified"])
+                run.return_value.stdout = '{"ok":true,"model_reloaded":true}'
+                manual = setup.prepare(root, self.version, self.url)
+                self.assertEqual(manual["next_action"], result["next_action"])
 
 
 class Response(io.BytesIO):

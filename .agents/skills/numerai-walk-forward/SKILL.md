@@ -11,9 +11,26 @@ Tell the user you will test the model on later dates before it learns from them.
 
 Use the Python major/minor and tagged Poetry lock from `get_model_environment`. The trainer requires Python 3.11+, LightGBM, NumPy, pandas and PyArrow. Missing data requires Numerai MCP and HTTPS. A complete cache works offline.
 
-During onboarding use the clone's `.onboarding/` as the workspace. For standalone training agree on a workspace with the user. Set `skill` to the absolute directory containing **this** `SKILL.md`, `workspace` to the absolute workspace path and `python` to the matching interpreter. Set `version`, `features` and `train` to the exact hosted `dataVersion`, `files.features` and `files.train` values.
+**During onboarding**, a missing `.onboarding/` is a normal first run. Setup creates it. If setup has not passed in this checkout, run this command now from the clone root, even if the server already records `env.ready`. Substitute `pythonVersion` and `poetryLockUrl` from `get_model_environment` and the linked `attemptRef` from status. Omit `--attempt-ref` if absent.
 
-1. For a new workspace, get links for both files from MCP. For a resume, run the command below without `--urls-stdin` or the heredoc first. A complete cache works offline. Exit 3 names the missing or expired inputs.
+Request download permission on the first setup call in a restricted sandbox. In Codex the shell call itself requests permission. Set `sandbox_permissions="require_escalated"` and supply a short `justification` for downloading the lockfile and packages. Respect a denial.
+
+```sh
+python3 -IB .agents/skills/numerai-onboarding/scripts/prepare_environment.py --python 'PYTHON_VERSION' --lock-url 'POETRY_LOCK_URL' --attempt-ref 'ATTEMPT_REF' --json
+```
+
+Wait for exit 0, `ok: true` and `model_reloaded: true`. Use the returned `executable` as `python` and this clone's `.onboarding/` as the workspace. Follow [onboarding step 3](../numerai-onboarding/SKILL.md) for progress reporting, then continue directly to step 1 below in the same turn.
+
+For standalone training agree on a workspace with the user and use the matching interpreter. In either flow, set `skill` to the absolute directory containing **this** `SKILL.md` and `workspace` to the absolute workspace path. Set `version`, `features` and `train` to the exact hosted `dataVersion`, `files.features` and `files.train` values.
+
+1. If the workspace has no `walk-forward/` directory, request both links from MCP now, starting with features. This applies even when the account has an open attempt. Otherwise, run the trainer without URLs first. A complete cache works offline.
+
+   ```sh
+   "$python" -IB "$skill/scripts/train.py" --workspace "$workspace" \
+     --version "$version" --features "$features" --train "$train" --json
+   ```
+
+   Exit 3 means to request the named inputs **in this turn**. Map `features` to `files.features` and `train` to `files.train`. For `features,train` request both, starting with features. For a single missing input request only that file.
 
    Prepare the trainer command before requesting links. Request each link once, with no preliminary lookup. If the client supports tool calls in code, request both links and start the trainer in one block. Insert the returned strings directly into the quoted heredoc. For each needed filename call MCP `graphql_query` with `query($f: String!) { dataset(filename: $f) }` and the exact filename as variable `f`. Replace the placeholder lines with the intact returned URLs, one per line. Omit unneeded lines. Keep the delimiter quoted and unindented. Keep links out of chat, files and logs.
 

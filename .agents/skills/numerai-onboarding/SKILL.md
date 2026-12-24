@@ -5,13 +5,13 @@ description: Help a new user build, test and upload a first Numerai Classic mode
 
 # Numerai onboarding
 
-Continue in this turn through historical diagnostics, confirmation of automatic submissions and the results summary unless a step is blocked.
+Continue in this turn through historical diagnostics, confirmation of automatic submissions and the results summary unless a step is blocked. Use the local shell for files and Python commands, and Numerai MCP for server calls. Check the clone with the shell (`ls .agents/skills`) if you are unsure whether the local helpers are available.
 
 Tell the user what changed and who acts next. Give one short update per stage, plus the saved batch counts during training. Skip narration about tools, event names, package versions, memory and test timings. Explain permissions and blockers when the user needs to act. Give technical details on request.
 
 Use **local test** for a test on the user’s computer. **Validation** means Numerai runs the uploaded model on its servers. **Diagnostics** measure performance on historical data.
 
-Read the training skill before you fetch data in step 3 and the upload skill before export in step 4. Skip announcements about reading skills.
+Read the training skill before setup in step 3 and the upload skill before export in step 4. Skip announcements about reading skills.
 
 Use Numerai MCP for dataset links, account actions and progress. Discover tools through the client. Never inspect client files, print environment variables, display credentials or approve a login or key for the user. Never copy a key into a command, configuration file or workspace. Use `graphql_query` only for reads. Never write events through it or call `run_diagnostics`.
 
@@ -53,7 +53,7 @@ Always call `get_onboarding_status` without arguments first, even on a return vi
 - For `none` or `open` with no model and no upload, call `update_onboarding_status` with `{"start":true}` once. This can recover a missing link. Never send `start` while following an upload.
 - A successful `start` returns `started: true` for a new attempt or `started: false` to continue an open attempt. In both cases, use the returned `nextStep` to decide what to do. On return after a link warning, require the original model ID. Stop if the link is missing or different.
 
-Follow the latest `nextStep` after every update and poll. For `prepare_upload`, use the linked model and continue at step 3. For an existing upload, go to step 5 or 6. Never repeat an upload because local files or reports are missing.
+Follow the latest `nextStep` after every update and poll. For `prepare_upload` with a linked model, call `get_model_environment` now and run step 3 in this turn. Even if `stepsDone` includes `env.ready`, verify the environment in this checkout. For an existing upload, go to step 5 or 6. Never repeat an upload because local files or reports are missing.
 
 ## 2. Link one new model
 
@@ -64,7 +64,7 @@ Use the current attempt's `model` when present. Never choose an older slot or ov
 3. Keep the returned `addModel.id`. An `onboardingWarning` means creation succeeded. For that warning make one recovery call to `update_onboarding_status` with `{"start":true}`. Never retry creation on a warning or an uncertain response, including on resume.
 4. Reread `get_onboarding_status` after creation or recovery. Proceed only if the linked `model.id` matches the created ID. If missing or different, tell the user what happened, give the created model's name and stop. Never create a second model to repair the link.
 
-With the confirmed link and `prepare_upload`, give one setup update. **Call `get_model_environment` next**. Start setup even in an empty workspace.
+With the confirmed link and `prepare_upload`, give one setup update. **Call `get_model_environment` next, then start step 3 with the shell.** Start setup even in an empty workspace.
 
 > I’m using your model [name]. I’ll set up Python to match Numerai and keep the files in `.onboarding/`.
 
@@ -83,7 +83,13 @@ Pass the linked `attemptRef` from step 2 to the setup command below. It identifi
 
 If a local report fails, reread status. For a client schema rejection (`toolSummary` or `maxProperties`), explain the progress gap once. Never retry the same invalid call, bypass MCP or repeat verified work for a missing report. Continue if the same attempt and model are confirmed.
 
-1. **Environment** — From the clone root, run the [setup helper](scripts/prepare_environment.py) first. Use the exact MCP values for the placeholders. The helper finds the requested Python, prepares `.onboarding/venv`, downloads the tagged lock, installs the six required packages with locked dependencies and tests a model reload. It can reuse the environment and lock on resume.
+1. **Environment** — Read [the training skill](../numerai-walk-forward/SKILL.md) with the shell from the clone root now so you can go straight from setup to its first tool call.
+
+   ```sh
+   cat .agents/skills/numerai-walk-forward/SKILL.md
+   ```
+
+   Run the [setup helper](scripts/prepare_environment.py) with the exact MCP values. It prepares `.onboarding/venv` with the requested Python and locked dependencies, then tests a model reload. It can reuse the environment and lock on resume.
 
    In a network sandbox, request network permission on the **first** setup call. In Codex with restricted networking, use `sandbox_permissions: "require_escalated"` with a short reason for the download and install. Respect a denial. Use the same permission flow for training, live downloads, the local export test, upload and the upload helper. The parent process reports the local test result after the worker exits. Never turn off certificate checks or change the user's sandbox settings.
 
@@ -91,9 +97,20 @@ If a local report fails, reread status. For a client schema rejection (`toolSumm
    python3 -IB .agents/skills/numerai-onboarding/scripts/prepare_environment.py --python 'PYTHON_VERSION' --lock-url 'POETRY_LOCK_URL' --attempt-ref 'ATTEMPT_REF' --json
    ```
 
-   Use the installed Python launcher for your platform. If the matching Python is missing from PATH, run the helper with that version via uv, pyenv or conda. On failure, fix the reported cause before continuing. Keep existing work. Require exit 0, `ok: true` and `model_reloaded: true` before you proceed. In manual mode, report `env.ready` now. Use the returned `executable` for training, export and upload.
+   Use the installed Python launcher for your platform. If the matching Python is missing from PATH, run the helper with that version via uv, pyenv or conda. If DNS fails before you requested network permission in a restricted sandbox, submit the same command for approval now. In Codex the shell call with `sandbox_permissions="require_escalated"` and a `justification` is the permission request. Retry once only if approved. Never repeat a denied request. For unresolved errors, follow the failure instructions below. Keep existing work.
 
-2. Follow [the training skill](../numerai-walk-forward/SKILL.md) for MCP dataset links, cached inputs and progress. In manual mode, report `data.ready` as soon as the trainer signals that it can start training. Later batches can download while the model trains.
+   **Wait for this command to exit in the same turn.** Installation can take several minutes. If the shell returns a running session, keep reading that session until it exits. In Codex use `write_stdin` with empty input and the returned session ID when available. Never start a second copy or end the turn while setup is running.
+
+   Require exit 0, `ok: true` and `model_reloaded: true`. In manual mode, report `env.ready` if due. Use the returned `executable` for training, export and upload.
+
+2. **Act on `next_action` in this turn.** Follow the training skill with setup's `executable`. The local workspace determines what to do, even on a return visit.
+
+   - Without `.onboarding/walk-forward/`, prepare the trainer command and call MCP `graphql_query` now for `files.features` and then `files.train` from `get_model_environment`.
+   - With an existing workspace, run the trainer without URLs first. On exit 3 request only the named files immediately. A complete cache needs no links.
+
+   When links are needed, pass them straight to the trainer on stdin as instructed in the training skill.
+
+   In manual mode, report `data.ready` as soon as the trainer signals that it can start training. Later batches can download while the model trains.
 3. **Training** — Resume unfinished work even if `model.trained` is in `stepsDone`. Require exit 0 and `verified_from` in the result. Share the actual JSON `score` before your next tool call. Round displayed scores to four significant digits and keep their signs.
 
    > Your model’s local score was [score], its average correlation with the target on dates it hadn’t seen during training. I can show you the scores by date. I’ll test the file on your computer before I upload it.
