@@ -12,6 +12,7 @@ import json
 import os
 import re
 import time
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +27,7 @@ DATA = Path("data")
 KEV_URL = os.environ.get("KEV_URL", "http://127.0.0.1:8009")  # a local Kev server; no API key
 SEC_HEADERS = {"User-Agent": os.environ.get("SEC_USER_AGENT", "")}  # SEC asks for your name and email
 MAX_CHARS = 8_000  # about 2,000 tokens; headlines, highlights and outlook come before the tables
+MAX_AGE_DAYS = 100
 
 QUESTIONS = {
     "results": {
@@ -173,7 +175,7 @@ def score_releases(releases: pd.DataFrame) -> pd.DataFrame:
     return releases.merge(scores, left_on="accessionNumber", right_on="accession")
 
 
-def add_features(signals: pd.DataFrame, scores: pd.DataFrame, max_age_days: int = 100) -> pd.DataFrame:
+def add_features(signals: pd.DataFrame, scores: pd.DataFrame, max_age_days: int = MAX_AGE_DAYS) -> pd.DataFrame:
     """Give each row its ticker's latest scores, ranked within the date into five bins (0-4).
 
     A release counts for a date only if it was filed on an earlier day, at most max_age_days before.
@@ -198,7 +200,7 @@ def add_features(signals: pd.DataFrame, scores: pd.DataFrame, max_age_days: int 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--start", required=True, help="first date for filings and features, YYYY-MM-DD")
+    parser.add_argument("--start", required=True, help="first feature date, YYYY-MM-DD")
     parser.add_argument("--tickers", nargs="+", help="US symbols such as AAPL MSFT (default: every US ticker)")
     parser.add_argument("--data", nargs="+", default=["validation", "live"], help="add 'train' for history")
     args = parser.parse_args()
@@ -214,8 +216,9 @@ def main() -> None:
     if args.tickers:
         tickers &= {f"{t} US" for t in args.tickers}
     ciks = ticker_ciks(tickers)
+    filing_start = (date.fromisoformat(args.start) - timedelta(days=MAX_AGE_DAYS)).isoformat()
     releases = pd.concat(
-        earnings_releases(cik, args.start) for cik in tqdm(ciks["cik"].unique(), desc="Finding releases")
+        earnings_releases(cik, filing_start) for cik in tqdm(ciks["cik"].unique(), desc="Finding releases")
     )
     scores = ciks.merge(score_releases(releases), on="cik")
     features = add_features(signals, scores).dropna(subset=FEATURES, how="all")
