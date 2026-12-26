@@ -31,6 +31,9 @@ python edgar_kev.py --start 2026-07-13                               # every US 
 python edgar_kev.py --start 2004-08-23 --data train validation live  # all history, for training
 ```
 
+`--start` sets the first feature date. The script also scores releases filed in the preceding 100 days
+so companies that reported just before the start date still count toward the first ranks.
+
 The script writes `data/edgar_kev_features.parquet` with `numerai_ticker`, `date` and the five features.
 Join it to any Signals file:
 
